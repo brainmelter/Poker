@@ -88,7 +88,8 @@ namespace VelvetAce
     /// </summary>
     public sealed class PokerEngine
     {
-        public const int PlayerCount = 4;
+        public const int MinPlayers = 2;
+        public const int MaxPlayers = 10;
 
         private readonly Card[] _board = new Card[5];
         private int _boardCount;
@@ -97,15 +98,16 @@ namespace VelvetAce
         private int _minRaise;
         private int _actingIndex = -1;
         private readonly Random _rng;
-        private readonly List<PlayerState> _players = new List<PlayerState>(PlayerCount);
+        private readonly List<PlayerState> _players;
 
         public PokerEngine(string[] names, int humanIndex, int startingStack, int smallBlind, int bigBlind, int seed = 0)
         {
-            if (names == null || names.Length != PlayerCount)
+            if (names == null || names.Length < MinPlayers || names.Length > MaxPlayers)
             {
-                throw new ArgumentException($"Exactly {PlayerCount} player names are required.", nameof(names));
+                throw new ArgumentException($"Between {MinPlayers} and {MaxPlayers} player names are required.", nameof(names));
             }
 
+            _players = new List<PlayerState>(names.Length);
             SmallBlind = smallBlind;
             BigBlind = bigBlind;
             StartingStack = startingStack;
@@ -113,7 +115,7 @@ namespace VelvetAce
             _rng = seed == 0 ? new Random() : new Random(seed);
             Deck = new Deck(_rng);
 
-            for (int i = 0; i < PlayerCount; i++)
+            for (int i = 0; i < names.Length; i++)
             {
                 _players.Add(new PlayerState
                 {
@@ -127,6 +129,7 @@ namespace VelvetAce
         }
 
         public IReadOnlyList<PlayerState> Players => _players;
+        public int PlayerCount => _players.Count;
         public IReadOnlyList<Card> Board => _board;
         public int BoardCount => _boardCount;
         public Deck Deck { get; }

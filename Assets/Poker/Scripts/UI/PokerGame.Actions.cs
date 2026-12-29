@@ -222,9 +222,38 @@ namespace VelvetAce
             _audio.Play("click", 0.6f);
             _helpOpen = false;
             _newGameOpen = true;
+            _pendingPlayerCount = _playerCount;
+            RefreshNewGameCountUI();
             _modalShade.gameObject.SetActive(true);
             _helpModal.gameObject.SetActive(false);
             _newGameModal.gameObject.SetActive(true);
+        }
+
+        private void OnPlayerCountMinus()
+        {
+            if (_pendingPlayerCount <= MinPlayers) return;
+            _pendingPlayerCount--;
+            _audio.Play("click", 0.5f, 1.08f);
+            RefreshNewGameCountUI();
+        }
+
+        private void OnPlayerCountPlus()
+        {
+            if (_pendingPlayerCount >= MaxPlayers) return;
+            _pendingPlayerCount++;
+            _audio.Play("click", 0.5f, 1.08f);
+            RefreshNewGameCountUI();
+        }
+
+        private void RefreshNewGameCountUI()
+        {
+            _newGameCountText.text = _pendingPlayerCount + " PLAYERS";
+            int opponents = _pendingPlayerCount - 1;
+            _newGameHintText.text = opponents == 1
+                ? "HEADS-UP  •  YOU VS 1 OPPONENT"
+                : "YOU VS " + opponents + " OPPONENTS";
+            _countMinusButton.interactable = _pendingPlayerCount > MinPlayers;
+            _countPlusButton.interactable = _pendingPlayerCount < MaxPlayers;
         }
 
         private void OnModalCloseClicked()
@@ -237,7 +266,7 @@ namespace VelvetAce
         private void OnConfirmNewGameClicked()
         {
             _audio.Play("click", 0.65f);
-            StartNewGame();
+            StartNewGame(_pendingPlayerCount);
         }
 
         private void CloseModalsInternal()

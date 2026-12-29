@@ -52,7 +52,8 @@ namespace VelvetAce
 
             opponents = Math.Max(1, opponents);
 
-            int iterations = engine.Street == Street.PreFlop ? 260 : 240;
+            int baseIterations = engine.Street == Street.PreFlop ? 260 : 240;
+            int iterations = Mathf.Max(80, baseIterations / Mathf.Max(1, opponents / 2));
             float rawEquity = EstimateEquity(p.Hole1, p.Hole2, engine.Board, engine.BoardCount, opponents, iterations, _rng);
 
             // Small noise keeps the same spot from being played identically every time.
@@ -62,10 +63,9 @@ namespace VelvetAce
             float tight = Persona.Tightness;
             float aggr = Persona.Aggression;
 
-            // With more opponents we need a stronger hand to put chips in voluntarily.
-            float valueThreshold = opponents <= 1
-                ? 0.585f + tight * 0.10f
-                : 0.505f + tight * 0.12f + (opponents - 1) * 0.04f;
+            // With more opponents a hand must beat a larger fair share of the pot to put chips in voluntarily.
+            float fairShare = 1f / (opponents + 1);
+            float valueThreshold = Mathf.Min(0.70f, fairShare + 0.085f + tight * 0.10f + Mathf.Min(opponents - 1, 5) * 0.015f);
 
             float reraiseThreshold = valueThreshold + 0.075f;
             bool canRaise = engine.CanRaise(playerIndex);
@@ -116,7 +116,7 @@ namespace VelvetAce
             }
 
             float potOdds = (float)toCall / (pot + toCall);
-            float callThreshold = potOdds * (0.82f + tight * 0.40f) + (opponents > 1 ? 0.015f : 0f);
+            float callThreshold = potOdds * (0.82f + tight * 0.40f) + Mathf.Min(opponents - 1, 8) * 0.008f;
 
             // Very cheap calls close to the pot odds are tempting even with a thin hand.
             if (equity >= callThreshold)

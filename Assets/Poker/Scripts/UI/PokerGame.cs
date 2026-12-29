@@ -20,11 +20,14 @@ namespace VelvetAce
         public const int SmallBlind = 10;
         public const int BigBlind = 20;
         public const int HumanIndex = 0;
+        public const int MinPlayers = PokerEngine.MinPlayers;
+        public const int MaxPlayers = PokerEngine.MaxPlayers;
+        public const int DefaultPlayerCount = 4;
         public const float RefWidth = 1280f;
         public const float RefHeight = 720f;
 
-        private static readonly string[] PlayerNames = { "You", "Maya", "Viktor", "Nova" };
-        private static readonly string[] PlayerInitials = { "Y", "M", "V", "N" };
+        private static readonly string[] PlayerNames = { "You", "Maya", "Viktor", "Nova", "Ezra", "Ivy", "Dante", "Sage", "Rex", "Luna" };
+        private static readonly string[] PlayerInitials = { "Y", "M", "V", "N", "E", "I", "D", "S", "R", "L" };
 
         private enum Phase
         {
@@ -46,6 +49,8 @@ namespace VelvetAce
         private Phase _phase = Phase.Deal;
         private readonly System.Random _uiRng = new System.Random();
         private int _shownBoardCount;
+        private int _playerCount = DefaultPlayerCount;
+        private int _pendingPlayerCount = DefaultPlayerCount;
 
         public PokerEngine Engine => _engine;
         public string PhaseName => _phase.ToString();
@@ -55,8 +60,9 @@ namespace VelvetAce
         private RectTransform _tableRoot;
         private RectTransform _hudRoot;
         private RectTransform _actionBar;
-        private readonly SeatView[] _seats = new SeatView[4];
-        private readonly SeatLayout[] _layouts = new SeatLayout[4];
+        private RectTransform _seatsRoot;
+        private readonly SeatView[] _seats = new SeatView[MaxPlayers];
+        private readonly SeatLayout[] _layouts = new SeatLayout[MaxPlayers];
         private readonly CardView[] _boardCards = new CardView[5];
         private readonly Image[] _boardSlots = new Image[5];
 
@@ -114,6 +120,10 @@ namespace VelvetAce
         private RectTransform _modalShade;
         private RectTransform _helpModal;
         private RectTransform _newGameModal;
+        private Text _newGameCountText;
+        private Text _newGameHintText;
+        private Button _countMinusButton;
+        private Button _countPlusButton;
         private bool _helpOpen;
         private bool _newGameOpen;
 
@@ -133,7 +143,13 @@ namespace VelvetAce
                 new AIPersonality("You", "Y", 0.50f, 0.50f, 0.00f),
                 new AIPersonality("Maya", "M", 0.66f, 0.40f, 0.08f),
                 new AIPersonality("Viktor", "V", 0.52f, 0.78f, 0.24f),
-                new AIPersonality("Nova", "N", 0.30f, 0.54f, 0.36f)
+                new AIPersonality("Nova", "N", 0.30f, 0.54f, 0.36f),
+                new AIPersonality("Ezra", "E", 0.70f, 0.36f, 0.05f),
+                new AIPersonality("Ivy", "I", 0.46f, 0.52f, 0.20f),
+                new AIPersonality("Dante", "D", 0.38f, 0.86f, 0.30f),
+                new AIPersonality("Sage", "S", 0.62f, 0.42f, 0.10f),
+                new AIPersonality("Rex", "R", 0.48f, 0.68f, 0.28f),
+                new AIPersonality("Luna", "L", 0.32f, 0.56f, 0.38f)
             };
         }
 
@@ -182,21 +198,55 @@ namespace VelvetAce
         private bool ModalOpen => _helpOpen || _newGameOpen;
 
         // ------------------------------------------------------------------ game flow
-        private void StartNewGame()
+        private void StartNewGame(int? playerCount = null)
         {
             StopAllCoroutines();
             CloseModalsInternal();
             HideRaisePanel();
 
-            _engine = new PokerEngine(PlayerNames, HumanIndex, StartingStack, SmallBlind, BigBlind);
-            _ai = new PokerAI[4];
-            for (int i = 0; i < 4; i++)
+            if (playerCount.HasValue) _playerCount = Mathf.Clamp(playerCount.Value, MinPlayers, MaxPlayers);
+            _pendingPlayerCount = _playerCount;
+
+            string[] names = new string[_playerCount];
+            Array.Copy(PlayerNames, names, _playerCount);
+
+            _engine = new PokerEngine(names, HumanIndex, StartingStack, SmallBlind, BigBlind);
+            _ai = new PokerAI[MaxPlayers];
+            for (int i = 0; i < _playerCount; i++)
             {
                 if (i == HumanIndex) continue;
                 _ai[i] = new PokerAI(_personas[i], Environment.TickCount + i * 7919 + 17);
             }
 
+            BuildSeatsForCount(_playerCount);
             StartNextHand();
+        }
+
+        private void BuildSeatsForCount(int count)
+        {
+            if (_seatsRoot != null)
+            {
+                for (int i = _seatsRoot.childCount - 1; i >= 0; i--)
+                {
+                    Transform child = _seatsRoot.GetChild(i);
+                    child.gameObject.SetActive(false);
+                    Destroy(child.gameObject);
+                }
+            }
+
+            for (int i = 0; i < _seats.Length; i++)
+            {
+                _seats[i] = null;
+                _layouts[i] = null;
+            }
+
+            SeatLayout[] layouts = BuildSeatLayouts(count);
+            for (int i = 0; i < count; i++)
+            {
+                _layouts[i] = layouts[i];
+                _seats[i] = SeatView.Create(_seatsRoot, "Seat" + i, i, layouts[i], SeatColors[i], SeatColors[i] * 0.6f);
+                _seats[i].SetIdentity(PlayerNames[i], PlayerInitials[i], SeatColors[i]);
+            }
         }
 
         private void StartNextHand()
@@ -218,7 +268,7 @@ namespace VelvetAce
             }
 
             ClearHighlights();
-            foreach (SeatView seat in _seats) seat.ClearAction();
+            for (int i = 0; i < _engine.PlayerCount; i++) _seats[i].ClearAction();
 
             SetPhase(Phase.Deal);
             RefreshHandInfo();
@@ -250,6 +300,7 @@ namespace VelvetAce
             }
 
             float pitch = 0.90f;
+            float dealStep = _engine.PlayerCount >= 8 ? 0.07f : 0.085f;
             for (int round = 0; round < 2; round++)
             {
                 for (int k = 0; k < order.Count; k++)
@@ -263,7 +314,7 @@ namespace VelvetAce
                     _audio.Play("deal", 0.60f, pitch);
                     pitch += 0.022f;
                     if (pitch > 1.10f) pitch = 0.90f;
-                    yield return WaitReal(0.085f);
+                    yield return WaitReal(dealStep);
                 }
             }
 
@@ -287,9 +338,10 @@ namespace VelvetAce
 
         private int NextInHandSeat(int from)
         {
-            for (int off = 1; off <= 4; off++)
+            int n = _engine.PlayerCount;
+            for (int off = 1; off <= n; off++)
             {
-                int idx = ((from + off) % 4 + 4) % 4;
+                int idx = ((from + off) % n + n) % n;
                 if (_engine.Players[idx].InHand) return idx;
             }
 
@@ -328,7 +380,9 @@ namespace VelvetAce
             SeatView seat = _seats[actor];
             seat.ShowThinking();
 
-            float think = 0.62f + 0.40f * (float)_uiRng.NextDouble() + _ai[actor].Persona.Aggression * 0.18f;
+            // Large tables need more actions per street, so opponents think a little faster.
+            float pace = _engine.PlayerCount >= 8 ? 0.68f : (_engine.PlayerCount >= 6 ? 0.84f : 1f);
+            float think = (0.62f + 0.40f * (float)_uiRng.NextDouble() + _ai[actor].Persona.Aggression * 0.18f) * pace;
             yield return WaitReal(think);
 
             while (ModalOpen) yield return null;
@@ -428,8 +482,9 @@ namespace VelvetAce
             {
                 float delay = 0f;
                 bool anyFlip = false;
+                float flipStep = _engine.PlayerCount > 5 ? 0.10f : 0.17f;
 
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < _engine.PlayerCount; i++)
                 {
                     PlayerState p = _engine.Players[i];
                     if (i != HumanIndex && p.InHand && !p.Folded)
@@ -437,7 +492,7 @@ namespace VelvetAce
                         for (int k = 0; k < 2; k++)
                         {
                             _seats[i].Cards[k].FlipToFace(p.HoleCards[k], 0.36f, Vector2.zero, delay);
-                            delay += 0.17f;
+                            delay += flipStep;
                             anyFlip = true;
                         }
                     }
@@ -506,10 +561,27 @@ namespace VelvetAce
                 }
                 else
                 {
-                    for (int i = 0; i < award.Winners.Count; i++)
+                    // Short joined list for two or three winners; big multiway splits are
+                    // abbreviated so the result banner stays on one readable line.
+                    if (award.Winners.Count <= 3)
                     {
-                        if (i > 0) sb.Append(" & ");
-                        sb.Append(DisplayName(award.Winners[i]));
+                        for (int i = 0; i < award.Winners.Count; i++)
+                        {
+                            if (i > 0) sb.Append(i == award.Winners.Count - 1 ? " & " : ", ");
+                            sb.Append(DisplayName(award.Winners[i]));
+                        }
+                    }
+                    else
+                    {
+                        var ordered = new List<int>(award.Winners.Count);
+                        if (award.Winners.Contains(HumanIndex)) ordered.Add(HumanIndex);
+                        foreach (int w in award.Winners)
+                        {
+                            if (!ordered.Contains(w)) ordered.Add(w);
+                        }
+
+                        sb.Append(DisplayName(ordered[0])).Append(", ").Append(DisplayName(ordered[1]))
+                            .Append(" & ").Append(ordered.Count - 2).Append(" OTHERS");
                     }
 
                     sb.Append(" SPLIT  $").Append(award.Amount.ToString("N0"));
@@ -579,7 +651,7 @@ namespace VelvetAce
             bool handActive = _engine.HandInProgress;
             bool showCards = _phase != Phase.Deal;
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < _engine.PlayerCount; i++)
             {
                 PlayerState p = _engine.Players[i];
                 bool isActing = highlight && handActive && _engine.ActingIndex == i;
@@ -636,27 +708,41 @@ namespace VelvetAce
 
         private void ClearAllBubbles()
         {
-            foreach (SeatView seat in _seats) seat.ClearAction();
+            if (_engine == null) return;
+            for (int i = 0; i < _engine.PlayerCount; i++) _seats[i].ClearAction();
         }
 
         private void ShowBanner(string text, bool heroWon)
         {
             _bannerRoot.gameObject.SetActive(true);
             _bannerText.resizeTextForBestFit = false;
-            _bannerText.fontSize = 16;
             _bannerText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _bannerText.text = text;
-            float pref = _bannerText.preferredWidth;
-            _bannerText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _bannerText.resizeTextMinSize = 10;
-            _bannerText.resizeTextMaxSize = 16;
-            _bannerText.resizeTextForBestFit = true;
+
+            // Keep the banner in the clear channel between the side seats on crowded tables.
+            int players = _engine != null ? _engine.PlayerCount : DefaultPlayerCount;
+            float maxWidth = players >= 10 ? 540f : (players == 9 ? 700f : 760f);
+            int fontSize = 16;
+            float width = 220f;
+            for (; fontSize >= 10; fontSize--)
+            {
+                _bannerText.fontSize = fontSize;
+                float preferred = _bannerText.preferredWidth;
+                width = Mathf.Clamp(preferred + 64f, 220f, maxWidth);
+                if (preferred + 64f <= maxWidth) break;
+            }
+
+            if (fontSize < 10)
+            {
+                fontSize = 10;
+                _bannerText.fontSize = fontSize;
+                width = maxWidth;
+            }
 
             _bannerBg.color = heroWon ? UISprites.Hex(0x10281F, 0.985f) : UISprites.Hex(0x081813, 0.97f);
             _bannerStroke.color = heroWon ? UISprites.Hex(0xF7D794, 0.95f) : UISprites.Hex(0xE6B95E, 0.55f);
             _bannerText.color = heroWon ? UISprites.Hex(0xFFE7AE) : UISprites.Hex(0xF0E4CC);
 
-            float width = Mathf.Clamp(pref + 64f, 220f, 760f);
             _bannerRoot.sizeDelta = new Vector2(width, 38f);
             _bannerAnim = 0f;
             _bannerRoot.localScale = new Vector3(0.84f, 0.84f, 1f);
@@ -664,11 +750,12 @@ namespace VelvetAce
 
         private void ClearHighlights()
         {
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < _seats.Length; i++)
             {
+                if (_seats[i] == null) continue;
                 for (int k = 0; k < 2; k++)
                 {
-                    if (_seats[i] != null && _seats[i].Cards[k] != null) _seats[i].Cards[k].SetHighlight(false);
+                    if (_seats[i].Cards[k] != null) _seats[i].Cards[k].SetHighlight(false);
                 }
             }
 
@@ -683,7 +770,7 @@ namespace VelvetAce
             ClearHighlights();
             bool[] boardHigh = new bool[5];
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < _engine.PlayerCount; i++)
             {
                 PlayerState p = _engine.Players[i];
                 if (!p.InHand || p.Folded || !p.ShowdownHand.HasValue) continue;

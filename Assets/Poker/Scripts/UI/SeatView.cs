@@ -19,12 +19,26 @@ namespace VelvetAce
         public Vector2 PlateCenter;
         public Vector2 PlateSize;
         public Vector2 CardSize;
+        /// <summary>Hole card centers relative to the plate center.</summary>
         public Vector2[] CardOffsets;
+        /// <summary>Dealer button center relative to the plate center.</summary>
         public Vector2 DealerOffset;
-        public Vector2 BubbleOffset;
-        public Vector2 BetOffset;
+        /// <summary>Inner edge of the action bubble relative to the plate center.</summary>
+        public Vector2 BubbleAnchor;
+        /// <summary>Direction the bubble grows from its anchor (zero keeps it centered on the anchor).</summary>
+        public Vector2 BubbleDir = Vector2.zero;
+        /// <summary>Inner edge of the street-bet pill relative to the plate center.</summary>
+        public Vector2 BetAnchor;
+        /// <summary>Direction the bet pill grows from its anchor (zero keeps it centered on the anchor).</summary>
+        public Vector2 BetDir = Vector2.zero;
         public int NameFont = 15;
         public int StackFont = 15;
+        public int AvatarSize = 44;
+        public int BubbleFont = 12;
+        public float BubbleHeight = 28f;
+        public int BetFont = 15;
+        public float BetHeight = 28f;
+        public float ChipSize = 24f;
     }
 
     /// <summary>
@@ -34,6 +48,8 @@ namespace VelvetAce
     public sealed class SeatView : MonoBehaviour
     {
         private SeatLayout _layout;
+        private float _ox;
+        private float _oy;
         private RectTransform _root;
         private RectTransform _plateRoot;
         private CanvasGroup _plateGroup;
@@ -84,6 +100,8 @@ namespace VelvetAce
             float ph = layout.PlateSize.y;
             float ox = pw * 0.5f;
             float oy = ph * 0.5f;
+            _ox = ox;
+            _oy = oy;
             int radius = 17;
 
             // Turn glow sits behind the plate and above its drop shadow.
@@ -98,7 +116,7 @@ namespace VelvetAce
             UIFactory.Fill(_plateRoot, "PlateBg", UISprites.Rounded(radius), new Color(0.045f, 0.105f, 0.092f, 0.96f), true);
             _plateStroke = UIFactory.Fill(_plateRoot, "PlateEdge", UISprites.RoundedStroke(radius, 1.6f), _strokeIdle);
 
-            float avatarSize = Mathf.Min(44f, ph - 14f);
+            float avatarSize = Mathf.Min(layout.AvatarSize, ph - 10f);
             float avatarX = 10f + avatarSize * 0.5f;
             float avatarY = ph * 0.5f + 1f;
 
@@ -157,18 +175,20 @@ namespace VelvetAce
             }
 
             // ---- current street bet ----
-            _betRoot = UIFactory.Container(_root, "Bet", ox + layout.BetOffset.x, oy + layout.BetOffset.y, 104f, 28f);
+            float chip = layout.ChipSize;
+            _betRoot = UIFactory.Container(_root, "Bet", ox, oy, 104f, layout.BetHeight);
             _betChip = UIFactory.Img(_betRoot, "BetChip", UISprites.Chip("red", UISprites.Hex(0xC54852), UISprites.Hex(0xF3E3C8), UISprites.Hex(0x79202A)), Color.white);
-            ((RectTransform)_betChip.transform).At(17f, 14f, 24f, 24f);
-            _betText = UIFactory.Label(_betRoot, "BetText", "$20", 15, UISprites.Hex(0xF7ECD5), TextAnchor.MiddleLeft,
-                62f, 14.5f, 76f, 26f, FontStyle.Bold, true);
+            ((RectTransform)_betChip.transform).At(6f + chip * 0.5f, layout.BetHeight * 0.5f, chip, chip);
+            _betText = UIFactory.Label(_betRoot, "BetText", "$20", layout.BetFont, UISprites.Hex(0xF7ECD5), TextAnchor.MiddleLeft,
+                6f + chip + 4f, layout.BetHeight * 0.5f + 0.5f, 76f, layout.BetHeight - 2f, FontStyle.Bold, true);
+            _betText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _betRoot.gameObject.SetActive(false);
 
             // ---- action bubble ----
-            _bubbleRoot = UIFactory.Container(_root, "ActionBubble", ox + layout.BubbleOffset.x, oy + layout.BubbleOffset.y, 80f, 28f);
+            _bubbleRoot = UIFactory.Container(_root, "ActionBubble", ox, oy, 80f, layout.BubbleHeight);
             _bubbleBg = UIFactory.Fill(_bubbleRoot, "BubbleBg", UISprites.Rounded(12), UISprites.Hex(0x0F3B37, 0.96f), true);
             _bubbleStroke = UIFactory.Fill(_bubbleRoot, "BubbleEdge", UISprites.RoundedStroke(12, 1.5f), _bubbleStrokeColor);
-            _bubbleText = UIFactory.FillText(_bubbleRoot, "BubbleText", "CHECK", 12, UISprites.Hex(0xD6EFE7), TextAnchor.MiddleCenter, FontStyle.Bold, 4f, 4f, 0f, 0f);
+            _bubbleText = UIFactory.FillText(_bubbleRoot, "BubbleText", "CHECK", layout.BubbleFont, UISprites.Hex(0xD6EFE7), TextAnchor.MiddleCenter, FontStyle.Bold, 4f, 4f, 0f, 0f);
             _bubbleText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _bubbleText.verticalOverflow = VerticalWrapMode.Overflow;
             _bubbleRoot.gameObject.SetActive(false);
@@ -217,7 +237,11 @@ namespace VelvetAce
 
             bool showBet = p.InHand && !p.Folded && p.StreetBet > 0;
             _betRoot.gameObject.SetActive(showBet);
-            if (showBet) _betText.text = "$" + p.StreetBet.ToString("N0");
+            if (showBet)
+            {
+                _betText.text = "$" + p.StreetBet.ToString("N0");
+                LayoutBet();
+            }
 
             bool cardsVisible = showCards && p.InHand && !p.Folded;
             for (int i = 0; i < _cards.Length; i++)
@@ -315,7 +339,21 @@ namespace VelvetAce
         {
             float pref = _bubbleText.preferredWidth;
             float width = Mathf.Max(52f, pref + 28f);
-            _bubbleRoot.sizeDelta = new Vector2(width, 28f);
+            float h = _layout.BubbleHeight;
+            _bubbleRoot.sizeDelta = new Vector2(width, h);
+            float along = Mathf.Abs(_layout.BubbleDir.x) * width + Mathf.Abs(_layout.BubbleDir.y) * h;
+            _bubbleRoot.anchoredPosition = new Vector2(_ox, _oy) + _layout.BubbleAnchor + _layout.BubbleDir * (along * 0.5f);
+        }
+
+        private void LayoutBet()
+        {
+            float textW = Mathf.Max(24f, _betText.preferredWidth);
+            float h = _layout.BetHeight;
+            float w = 6f + _layout.ChipSize + 4f + textW + 8f;
+            _betRoot.sizeDelta = new Vector2(w, h);
+            ((RectTransform)_betText.transform).At(6f + _layout.ChipSize + 4f + textW * 0.5f, h * 0.5f + 0.5f, textW, h - 2f);
+            float along = Mathf.Abs(_layout.BetDir.x) * w + Mathf.Abs(_layout.BetDir.y) * h;
+            _betRoot.anchoredPosition = new Vector2(_ox, _oy) + _layout.BetAnchor + _layout.BetDir * (along * 0.5f);
         }
 
         private void Update()

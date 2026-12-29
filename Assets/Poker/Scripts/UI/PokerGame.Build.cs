@@ -18,7 +18,13 @@ namespace VelvetAce
             UISprites.Hex(0x2E9A74), // You
             UISprites.Hex(0xC85A6B), // Maya
             UISprites.Hex(0x5171C4), // Viktor
-            UISprites.Hex(0xCB8F3E)  // Nova
+            UISprites.Hex(0xCB8F3E), // Nova
+            UISprites.Hex(0x8A63C6), // Ezra
+            UISprites.Hex(0x2F9FB0), // Ivy
+            UISprites.Hex(0xB84A3E), // Dante
+            UISprites.Hex(0x7FA34A), // Sage
+            UISprites.Hex(0xC25E9A), // Rex
+            UISprites.Hex(0x6B7FA8)  // Luna
         };
 
         private static SeatLayout HeroLayout()
@@ -29,11 +35,19 @@ namespace VelvetAce
                 PlateSize = new Vector2(256f, 62f),
                 CardSize = new Vector2(78f, 108f),
                 CardOffsets = new[] { new Vector2(-38f, 92f), new Vector2(38f, 92f) },
-                DealerOffset = new Vector2(118f, 18f),
-                BubbleOffset = new Vector2(-158f, 92f),
-                BetOffset = new Vector2(152f, 92f),
+                DealerOffset = new Vector2(100f, 16f),
+                BubbleAnchor = new Vector2(-160f, 150f),
+                BubbleDir = Vector2.zero,
+                BetAnchor = new Vector2(152f, 150f),
+                BetDir = Vector2.zero,
                 NameFont = 16,
-                StackFont = 15
+                StackFont = 15,
+                AvatarSize = 44,
+                BubbleFont = 12,
+                BubbleHeight = 28f,
+                BetFont = 15,
+                BetHeight = 28f,
+                ChipSize = 24f
             };
         }
 
@@ -46,10 +60,13 @@ namespace VelvetAce
                 CardSize = new Vector2(64f, 90f),
                 CardOffsets = new[] { new Vector2(132f, 0f), new Vector2(198f, 0f) },
                 DealerOffset = new Vector2(-88f, 34f),
-                BubbleOffset = new Vector2(0f, 54f),
-                BetOffset = new Vector2(0f, -52f),
+                BubbleAnchor = new Vector2(0f, 54f),
+                BubbleDir = Vector2.zero,
+                BetAnchor = new Vector2(0f, -52f),
+                BetDir = Vector2.zero,
                 NameFont = 15,
-                StackFont = 14
+                StackFont = 14,
+                AvatarSize = 44
             };
         }
 
@@ -62,10 +79,13 @@ namespace VelvetAce
                 CardSize = new Vector2(64f, 90f),
                 CardOffsets = new[] { new Vector2(-38f, -82f), new Vector2(38f, -82f) },
                 DealerOffset = new Vector2(108f, 16f),
-                BubbleOffset = new Vector2(-124f, -82f),
-                BetOffset = new Vector2(128f, -82f),
+                BubbleAnchor = new Vector2(-124f, -82f),
+                BubbleDir = Vector2.zero,
+                BetAnchor = new Vector2(128f, -82f),
+                BetDir = Vector2.zero,
                 NameFont = 15,
-                StackFont = 14
+                StackFont = 14,
+                AvatarSize = 44
             };
         }
 
@@ -78,10 +98,157 @@ namespace VelvetAce
                 CardSize = new Vector2(64f, 90f),
                 CardOffsets = new[] { new Vector2(-196f, 0f), new Vector2(-130f, 0f) },
                 DealerOffset = new Vector2(-88f, 34f),
-                BubbleOffset = new Vector2(0f, 54f),
-                BetOffset = new Vector2(0f, -52f),
+                BubbleAnchor = new Vector2(0f, 54f),
+                BubbleDir = Vector2.zero,
+                BetAnchor = new Vector2(0f, -52f),
+                BetDir = Vector2.zero,
                 NameFont = 15,
-                StackFont = 14
+                StackFont = 14,
+                AvatarSize = 44
+            };
+        }
+
+        private const float LayoutCx = 640f;
+        private const float LayoutCy = 372f;
+        private static readonly Vector2 LayoutTarget = new Vector2(640f, 378f);
+
+        /// <summary>Builds one seat layout per player: hero at bottom centre, opponents around the felt.</summary>
+        private static SeatLayout[] BuildSeatLayouts(int count)
+        {
+            var layouts = new SeatLayout[count];
+            layouts[0] = HeroLayout();
+            if (count == 4)
+            {
+                layouts[1] = MayaLayout();
+                layouts[2] = ViktorLayout();
+                layouts[3] = NovaLayput();
+                return layouts;
+            }
+
+            for (int i = 1; i < count; i++)
+            {
+                double angleDeg = 270.0 + i * 360.0 / count;
+                if (count == 3) angleDeg = i == 1 ? 135.0 : 45.0;
+                layouts[i] = OpponentLayout(angleDeg, count);
+            }
+
+            return layouts;
+        }
+
+        private static SeatLayout OpponentLayout(double angleDeg, int count)
+        {
+            bool compact = count >= 8;
+            bool medium = count == 3 || (count >= 5 && count <= 7);
+
+            float pw, ph, cw, ch, bubbleH, betH, chip;
+            int nameFont, stackFont, avatar, bubbleFont, betFont;
+            float rx, ry;
+            const float exp = 2.4f;
+            if (compact)
+            {
+                pw = 152f; ph = 46f; cw = 46f; ch = 64f;
+                nameFont = 13; stackFont = 12; avatar = 34;
+                bubbleFont = 11; bubbleH = 24f; betFont = 13; betH = 24f; chip = 20f;
+                rx = 468f; ry = 234f;
+            }
+            else if (medium)
+            {
+                pw = 176f; ph = 52f; cw = 54f; ch = 76f;
+                nameFont = 14; stackFont = 13; avatar = 38;
+                bubbleFont = 12; bubbleH = 26f; betFont = 14; betH = 26f; chip = 22f;
+                rx = 482f; ry = 230f;
+            }
+            else
+            {
+                pw = 196f; ph = 60f; cw = 64f; ch = 90f;
+                nameFont = 15; stackFont = 14; avatar = 42;
+                bubbleFont = 12; bubbleH = 28f; betFont = 15; betH = 28f; chip = 24f;
+                rx = 460f; ry = 222f;
+            }
+
+            double a = angleDeg * System.Math.PI / 180.0;
+            float ca = (float)System.Math.Cos(a);
+            float sa = (float)System.Math.Sin(a);
+            float e = 2f / exp;
+            float sx = Mathf.Sign(ca) * Mathf.Pow(Mathf.Abs(ca), e);
+            float sy = Mathf.Sign(sa) * Mathf.Pow(Mathf.Abs(sa), e);
+            Vector2 center = new Vector2(LayoutCx + rx * sx, LayoutCy + ry * sy);
+
+            Vector2 inward = (LayoutTarget - center).normalized;
+            float absX = Mathf.Abs(inward.x);
+            float spacing = cw * 0.92f;
+            float clusterHalfW = spacing * 0.5f + cw * 0.5f;
+            float clusterHalfH = ch * 0.5f;
+
+            bool horizontalCards = inward.y > 0f || absX >= 0.85f;
+            bool topSeat = absX < 0.2f;
+            Vector2 cardDir = horizontalCards
+                ? new Vector2(inward.x > 0f ? 1f : -1f, 0f)
+                : inward;
+
+            float plateSupport = Mathf.Abs(cardDir.x) * pw * 0.5f + Mathf.Abs(cardDir.y) * ph * 0.5f;
+            float cardSupport = Mathf.Abs(cardDir.x) * clusterHalfW + Mathf.Abs(cardDir.y) * clusterHalfH;
+            float cardDist = plateSupport + cardSupport + (compact ? 6f : 7f);
+            Vector2 cardCenter = center + cardDir * cardDist;
+            Vector2 c0 = new Vector2(cardCenter.x - spacing * 0.5f, cardCenter.y);
+            Vector2 c1 = new Vector2(cardCenter.x + spacing * 0.5f, cardCenter.y);
+
+            // Dealer button sits just outside the plate.
+            Vector2 outward = -inward;
+            float outwardSupport = Mathf.Abs(outward.x) * pw * 0.5f + Mathf.Abs(outward.y) * ph * 0.5f;
+            Vector2 dealerOffset = outward * (outwardSupport + 4f + 14f);
+            if (topSeat) dealerOffset = new Vector2(pw * 0.5f - 4f, ph * 0.5f + 4f + 14f);
+
+            Vector2 bubbleAnchor, bubbleDir, betAnchor, betDir;
+            const float gap = 4f;
+            if (horizontalCards)
+            {
+                // Bubble above the plate, bet below it.
+                bubbleAnchor = new Vector2(0f, ph * 0.5f + gap);
+                bubbleDir = Vector2.up;
+                betAnchor = new Vector2(0f, -(ph * 0.5f + gap));
+                betDir = Vector2.down;
+            }
+            else if (topSeat)
+            {
+                // Bubble above-left of the plate, bet beside the cards toward the right.
+                bubbleAnchor = new Vector2(-(pw * 0.5f - 16f), ph * 0.5f + gap + bubbleH * 0.5f);
+                bubbleDir = Vector2.left;
+                betAnchor = cardCenter + Vector2.right * (clusterHalfW + gap) - center;
+                betDir = Vector2.right;
+            }
+            else
+            {
+                // Upper diagonal: bubble sits above the plate, nudged toward the table centre
+                // so it stays clear of the dealer button on the outer corner.
+                int side = center.x >= LayoutCx ? -1 : 1;
+                bubbleAnchor = new Vector2(side * 22f, ph * 0.5f + gap);
+                bubbleDir = Vector2.up;
+
+                // Bet tucked under the plate, nudged away from the cards.
+                betAnchor = new Vector2(-Mathf.Sign(cardDir.x) * (pw * 0.5f - 24f), -(ph * 0.5f + gap));
+                betDir = Vector2.down;
+            }
+
+            return new SeatLayout
+            {
+                PlateCenter = center,
+                PlateSize = new Vector2(pw, ph),
+                CardSize = new Vector2(cw, ch),
+                CardOffsets = new[] { c0 - center, c1 - center },
+                DealerOffset = dealerOffset,
+                BubbleAnchor = bubbleAnchor,
+                BubbleDir = bubbleDir,
+                BetAnchor = betAnchor,
+                BetDir = betDir,
+                NameFont = nameFont,
+                StackFont = stackFont,
+                AvatarSize = avatar,
+                BubbleFont = bubbleFont,
+                BubbleHeight = bubbleH,
+                BetFont = betFont,
+                BetHeight = betH,
+                ChipSize = chip
             };
         }
 
@@ -198,13 +365,7 @@ namespace VelvetAce
         // ------------------------------------------------------------------ seats
         private void BuildSeats()
         {
-            SeatLayout[] layouts = { HeroLayout(), MayaLayout(), ViktorLayout(), NovaLayput() };
-            for (int i = 0; i < 4; i++)
-            {
-                _layouts[i] = layouts[i];
-                _seats[i] = SeatView.Create(_hudRoot, "Seat" + i, i, layouts[i], SeatColors[i], SeatColors[i] * 0.6f);
-                _seats[i].SetIdentity(PlayerNames[i], PlayerInitials[i], SeatColors[i]);
-            }
+            _seatsRoot = UIFactory.Stretch("Seats", _hudRoot);
         }
 
         // ------------------------------------------------------------------ bottom action bar
@@ -409,23 +570,33 @@ namespace VelvetAce
                 UISprites.Hex(0xE2B257), UISprites.Hex(0x241708), "GOT IT", 16, OnModalCloseClicked,
                 UISprites.Hex(0xFFEFC4, 0.85f));
 
-            // ---- New game confirmation ----
-            _newGameModal = UIFactory.Container(_modalShade, "NewGameModal", 640f, 380f, 540f, 270f);
+            // ---- New game setup ----
+            _newGameModal = UIFactory.Container(_modalShade, "NewGameModal", 640f, 380f, 580f, 350f);
             UIFactory.AddShadow(_newGameModal, 24, 22, 0.55f, 0f, -10f);
             UIFactory.Fill(_newGameModal, "Bg", UISprites.Rounded(24), UISprites.Hex(0x0A1B16, 0.995f), true, true);
             UIFactory.Fill(_newGameModal, "Edge", UISprites.RoundedStroke(24, 2f), UISprites.Hex(0xE6B95E, 0.65f));
 
-            UIFactory.Label(_newGameModal, "Title", "START A NEW GAME?", 23, GoldBright, TextAnchor.MiddleCenter, 270f, 210f, 460f, 34f, FontStyle.Bold, true);
+            UIFactory.Label(_newGameModal, "Title", "NEW GAME", 23, GoldBright, TextAnchor.MiddleCenter, 290f, 302f, 460f, 34f, FontStyle.Bold, true);
+            UIFactory.Label(_newGameModal, "CountCaption", "NUMBER OF PLAYERS", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 262f, 460f, 16f, FontStyle.Bold);
+
+            Color stepBg = UISprites.Hex(0x15241F);
+            Color stepText = UISprites.Hex(0xF6E2B8);
+            Color stepStroke = UISprites.Hex(0xE6B95E, 0.5f);
+            _countMinusButton = UIFactory.Button(_newGameModal, "CountMinus", 190f, 222f, 46f, 40f, 14, stepBg, stepText, "-", 22, OnPlayerCountMinus, stepStroke);
+            _countPlusButton = UIFactory.Button(_newGameModal, "CountPlus", 390f, 222f, 46f, 40f, 14, stepBg, stepText, "+", 22, OnPlayerCountPlus, stepStroke);
+            _newGameCountText = UIFactory.Label(_newGameModal, "CountValue", "4 PLAYERS", 21, GoldBright, TextAnchor.MiddleCenter, 290f, 223f, 160f, 30f, FontStyle.Bold, true);
+            _newGameHintText = UIFactory.Label(_newGameModal, "CountHint", "YOU VS 3 OPPONENTS", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 190f, 460f, 16f, FontStyle.Bold);
+
             Text confirmBody = UIFactory.Label(_newGameModal, "Body",
-                "This resets every stack and returns to Hand 1.\nYour current game will be lost.", 14, UISprites.Hex(0xE0D5C0),
-                TextAnchor.MiddleCenter, 270f, 148f, 460f, 56f);
+                "This resets every stack and returns to Hand 1.\nYour current game will be lost.", 13, UISprites.Hex(0xE0D5C0),
+                TextAnchor.MiddleCenter, 290f, 148f, 460f, 44f);
             confirmBody.horizontalOverflow = HorizontalWrapMode.Wrap;
             confirmBody.lineSpacing = 1.12f;
 
-            UIFactory.Button(_newGameModal, "CancelNewGame", 160f, 52f, 200f, 44f, 18,
-                UISprites.Hex(0x15241F), UISprites.Hex(0xD9D0BC), "CANCEL", 15, OnModalCloseClicked,
+            UIFactory.Button(_newGameModal, "CancelNewGame", 170f, 46f, 200f, 42f, 17,
+                stepBg, UISprites.Hex(0xD9D0BC), "CANCEL", 15, OnModalCloseClicked,
                 new Color(1f, 1f, 1f, 0.16f));
-            UIFactory.Button(_newGameModal, "ConfirmNewGame", 380f, 52f, 200f, 44f, 18,
+            UIFactory.Button(_newGameModal, "ConfirmNewGame", 410f, 46f, 200f, 42f, 17,
                 UISprites.Hex(0xE2B257), UISprites.Hex(0x241708), "NEW GAME", 15, OnConfirmNewGameClicked,
                 UISprites.Hex(0xFFEFC4, 0.85f));
 
