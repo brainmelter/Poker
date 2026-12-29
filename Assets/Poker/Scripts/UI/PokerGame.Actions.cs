@@ -223,6 +223,7 @@ namespace VelvetAce
             _helpOpen = false;
             _newGameOpen = true;
             _pendingPlayerCount = _playerCount;
+            _pendingHeroIsBot = _heroIsBot;
             RefreshNewGameCountUI();
             _modalShade.gameObject.SetActive(true);
             _helpModal.gameObject.SetActive(false);
@@ -245,15 +246,74 @@ namespace VelvetAce
             RefreshNewGameCountUI();
         }
 
+        private void OnMainPlayerHumanClicked()
+        {
+            if (!_pendingHeroIsBot) return;
+            _pendingHeroIsBot = false;
+            _audio.Play("click", 0.5f, 1.08f);
+            RefreshNewGameCountUI();
+        }
+
+        private void OnMainPlayerBotClicked()
+        {
+            if (_pendingHeroIsBot) return;
+            _pendingHeroIsBot = true;
+            _audio.Play("click", 0.5f, 1.08f);
+            RefreshNewGameCountUI();
+        }
+
         private void RefreshNewGameCountUI()
         {
             _newGameCountText.text = _pendingPlayerCount + " PLAYERS";
             int opponents = _pendingPlayerCount - 1;
-            _newGameHintText.text = opponents == 1
-                ? "HEADS-UP  •  YOU VS 1 OPPONENT"
-                : "YOU VS " + opponents + " OPPONENTS";
+            if (_pendingHeroIsBot)
+            {
+                _newGameHintText.text = opponents == 1
+                    ? "HEADS-UP  •  AUTOPLAY"
+                    : "AUTOPLAY  •  " + opponents + " OPPONENTS";
+            }
+            else
+            {
+                _newGameHintText.text = opponents == 1
+                    ? "HEADS-UP  •  YOU VS 1 OPPONENT"
+                    : "YOU VS " + opponents + " OPPONENTS";
+            }
+
             _countMinusButton.interactable = _pendingPlayerCount > MinPlayers;
             _countPlusButton.interactable = _pendingPlayerCount < MaxPlayers;
+            RefreshMainPlayerToggleUI();
+        }
+
+        private void RefreshMainPlayerToggleUI()
+        {
+            StyleChoiceButton(_heroHumanButton, _heroHumanLabel, !_pendingHeroIsBot);
+            StyleChoiceButton(_heroBotButton, _heroBotLabel, _pendingHeroIsBot);
+            if (_newGameModeHintText != null)
+            {
+                _newGameModeHintText.text = _pendingHeroIsBot
+                    ? "THE AI PLAYS YOUR SEAT  •  SIT BACK AND WATCH"
+                    : "YOU CONTROL THE BOTTOM SEAT";
+            }
+        }
+
+        private static void StyleChoiceButton(Button button, Text label, bool selected)
+        {
+            if (button == null) return;
+            if (button.targetGraphic is Image bg)
+            {
+                bg.color = selected ? UISprites.Hex(0xE2B257) : UISprites.Hex(0x15241F);
+            }
+
+            if (label != null)
+            {
+                label.color = selected ? UISprites.Hex(0x241708) : UISprites.Hex(0xD9D0BC);
+            }
+
+            Transform outline = button.transform.Find("Outline");
+            if (outline != null && outline.TryGetComponent(out Image edge))
+            {
+                edge.color = selected ? UISprites.Hex(0xFFEFC4, 0.85f) : UISprites.Hex(0xE6B95E, 0.5f);
+            }
         }
 
         private void OnModalCloseClicked()
@@ -266,6 +326,7 @@ namespace VelvetAce
         private void OnConfirmNewGameClicked()
         {
             _audio.Play("click", 0.65f);
+            _heroIsBot = _pendingHeroIsBot;
             StartNewGame(_pendingPlayerCount);
         }
 

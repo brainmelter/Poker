@@ -51,9 +51,12 @@ namespace VelvetAce
         private int _shownBoardCount;
         private int _playerCount = DefaultPlayerCount;
         private int _pendingPlayerCount = DefaultPlayerCount;
+        private bool _heroIsBot;
+        private bool _pendingHeroIsBot;
 
         public PokerEngine Engine => _engine;
         public string PhaseName => _phase.ToString();
+        public bool HeroIsBot => _heroIsBot;
 
         // ------------------------------------------------------------------ UI references
         private Canvas _canvas;
@@ -124,6 +127,11 @@ namespace VelvetAce
         private Text _newGameHintText;
         private Button _countMinusButton;
         private Button _countPlusButton;
+        private Button _heroHumanButton;
+        private Button _heroBotButton;
+        private Text _heroHumanLabel;
+        private Text _heroBotLabel;
+        private Text _newGameModeHintText;
         private bool _helpOpen;
         private bool _newGameOpen;
 
@@ -206,6 +214,7 @@ namespace VelvetAce
 
             if (playerCount.HasValue) _playerCount = Mathf.Clamp(playerCount.Value, MinPlayers, MaxPlayers);
             _pendingPlayerCount = _playerCount;
+            _pendingHeroIsBot = _heroIsBot;
 
             string[] names = new string[_playerCount];
             Array.Copy(PlayerNames, names, _playerCount);
@@ -214,7 +223,8 @@ namespace VelvetAce
             _ai = new PokerAI[MaxPlayers];
             for (int i = 0; i < _playerCount; i++)
             {
-                if (i == HumanIndex) continue;
+                // In AI bot mode the main seat is driven by the same AI as the opponents.
+                if (i == HumanIndex && !_heroIsBot) continue;
                 _ai[i] = new PokerAI(_personas[i], Environment.TickCount + i * 7919 + 17);
             }
 
@@ -245,7 +255,8 @@ namespace VelvetAce
             {
                 _layouts[i] = layouts[i];
                 _seats[i] = SeatView.Create(_seatsRoot, "Seat" + i, i, layouts[i], SeatColors[i], SeatColors[i] * 0.6f);
-                _seats[i].SetIdentity(PlayerNames[i], PlayerInitials[i], SeatColors[i]);
+                string seatName = i == HumanIndex && _heroIsBot ? "You (Bot)" : PlayerNames[i];
+                _seats[i].SetIdentity(seatName, PlayerInitials[i], SeatColors[i]);
             }
         }
 
@@ -320,9 +331,10 @@ namespace VelvetAce
 
             yield return WaitReal(0.20f);
 
-            // Flip the human's hole cards face up (unless they are already out of chips).
+            // Flip the human's hole cards face up (unless they are already out of chips,
+            // or the seat is AI-controlled and should stay hidden until showdown).
             PlayerState hero = _engine.HumanPlayer;
-            if (hero.InHand)
+            if (hero.InHand && !_heroIsBot)
             {
                 for (int k = 0; k < 2; k++)
                 {
@@ -363,7 +375,7 @@ namespace VelvetAce
                 return;
             }
 
-            if (actor == HumanIndex)
+            if (actor == HumanIndex && !_heroIsBot)
             {
                 SetPhase(Phase.HeroTurn);
                 _audio.Play("click", 0.42f, 1.3f);
@@ -487,7 +499,7 @@ namespace VelvetAce
                 for (int i = 0; i < _engine.PlayerCount; i++)
                 {
                     PlayerState p = _engine.Players[i];
-                    if (i != HumanIndex && p.InHand && !p.Folded)
+                    if ((i != HumanIndex || _heroIsBot) && p.InHand && !p.Folded)
                     {
                         for (int k = 0; k < 2; k++)
                         {
@@ -527,28 +539,38 @@ namespace VelvetAce
             if (human.Stack <= 0)
             {
                 yield return WaitReal(0.85f);
-                ShowBanner("GAME OVER   •   YOU'RE OUT OF CHIPS", false);
+                ShowBanner(_heroIsBot ? "GAME OVER   •   YOUR BOT IS OUT OF CHIPS" : "GAME OVER   •   YOU'RE OUT OF CHIPS", false);
                 SetPhase(Phase.GameOver);
             }
             else if (_engine.TableHasWinner)
             {
                 yield return WaitReal(0.85f);
-                ShowBanner("YOU WIN THE TABLE!   •   $" + human.Stack.ToString("N0"), true);
+                ShowBanner((_heroIsBot ? "YOUR BOT WINS THE TABLE!" : "YOU WIN THE TABLE!") + "   •   $" + human.Stack.ToString("N0"), true);
                 SetPhase(Phase.GameOver);
             }
             else
             {
                 SetPhase(Phase.HandOver);
+                if (_heroIsBot) StartCoroutine(AutoNextHandRoutine());
             }
         }
 
-        // ------------------------------------------------------------------ result helpers
-        private static string DisplayName(int index)
+        /// <summary>Keeps an AI-controlled main seat playing hand after hand without input.</summary>
+        private IEnumerator AutoNextHandRoutine()
         {
+            yield return WaitReal(1.7f);
+            while (ModalOpen) yield return null;
+            if (_phase == Phase.HandOver && _heroIsBot) StartNextHand();
+        }
+
+        // ------------------------------------------------------------------ result helpers
+        private string DisplayName(int index)
+        {
+            if (index == HumanIndex && _heroIsBot) return "YOUR BOT";
             return PlayerNames[index].ToUpperInvariant();
         }
 
-        private static string ComposeResultText(HandResult result)
+        private string ComposeResultText(HandResult result)
         {
             var sb = new StringBuilder();
             foreach (PotAward award in result.Awards)
@@ -557,7 +579,8 @@ namespace VelvetAce
                 if (award.Winners.Count == 1)
                 {
                     int winner = award.Winners[0];
-                    sb.Append(DisplayName(winner)).Append(winner == HumanIndex ? " WIN  $" : " WINS  $").Append(award.Amount.ToString("N0"));
+                    bool secondPerson = winner == HumanIndex && !_heroIsBot;
+                    sb.Append(DisplayName(winner)).Append(secondPerson ? " WIN  $" : " WINS  $").Append(award.Amount.ToString("N0"));
                 }
                 else
                 {
@@ -684,7 +707,8 @@ namespace VelvetAce
             bool heroTurn = _phase == Phase.HeroTurn;
             _actionBar.gameObject.SetActive(heroTurn);
 
-            bool nextVisible = _phase == Phase.HandOver || _phase == Phase.GameOver;
+            // AI bot mode auto-deals the next hand, so only Game Over needs a manual button.
+            bool nextVisible = _phase == Phase.GameOver || (_phase == Phase.HandOver && !_heroIsBot);
             if (_nextHandButton.gameObject.activeSelf != nextVisible) _nextHandButton.gameObject.SetActive(nextVisible);
             if (nextVisible)
             {

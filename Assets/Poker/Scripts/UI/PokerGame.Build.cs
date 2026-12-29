@@ -571,25 +571,35 @@ namespace VelvetAce
                 UISprites.Hex(0xFFEFC4, 0.85f));
 
             // ---- New game setup ----
-            _newGameModal = UIFactory.Container(_modalShade, "NewGameModal", 640f, 380f, 580f, 350f);
+            _newGameModal = UIFactory.Container(_modalShade, "NewGameModal", 640f, 380f, 580f, 450f);
             UIFactory.AddShadow(_newGameModal, 24, 22, 0.55f, 0f, -10f);
             UIFactory.Fill(_newGameModal, "Bg", UISprites.Rounded(24), UISprites.Hex(0x0A1B16, 0.995f), true, true);
             UIFactory.Fill(_newGameModal, "Edge", UISprites.RoundedStroke(24, 2f), UISprites.Hex(0xE6B95E, 0.65f));
 
-            UIFactory.Label(_newGameModal, "Title", "NEW GAME", 23, GoldBright, TextAnchor.MiddleCenter, 290f, 302f, 460f, 34f, FontStyle.Bold, true);
-            UIFactory.Label(_newGameModal, "CountCaption", "NUMBER OF PLAYERS", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 262f, 460f, 16f, FontStyle.Bold);
+            UIFactory.Label(_newGameModal, "Title", "NEW GAME", 23, GoldBright, TextAnchor.MiddleCenter, 290f, 404f, 460f, 34f, FontStyle.Bold, true);
+            UIFactory.Label(_newGameModal, "CountCaption", "NUMBER OF PLAYERS", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 364f, 460f, 16f, FontStyle.Bold);
 
             Color stepBg = UISprites.Hex(0x15241F);
             Color stepText = UISprites.Hex(0xF6E2B8);
             Color stepStroke = UISprites.Hex(0xE6B95E, 0.5f);
-            _countMinusButton = UIFactory.Button(_newGameModal, "CountMinus", 190f, 222f, 46f, 40f, 14, stepBg, stepText, "-", 22, OnPlayerCountMinus, stepStroke);
-            _countPlusButton = UIFactory.Button(_newGameModal, "CountPlus", 390f, 222f, 46f, 40f, 14, stepBg, stepText, "+", 22, OnPlayerCountPlus, stepStroke);
-            _newGameCountText = UIFactory.Label(_newGameModal, "CountValue", "4 PLAYERS", 21, GoldBright, TextAnchor.MiddleCenter, 290f, 223f, 160f, 30f, FontStyle.Bold, true);
-            _newGameHintText = UIFactory.Label(_newGameModal, "CountHint", "YOU VS 3 OPPONENTS", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 190f, 460f, 16f, FontStyle.Bold);
+            _countMinusButton = UIFactory.Button(_newGameModal, "CountMinus", 190f, 324f, 46f, 40f, 14, stepBg, stepText, "-", 22, OnPlayerCountMinus, stepStroke);
+            _countPlusButton = UIFactory.Button(_newGameModal, "CountPlus", 390f, 324f, 46f, 40f, 14, stepBg, stepText, "+", 22, OnPlayerCountPlus, stepStroke);
+            _newGameCountText = UIFactory.Label(_newGameModal, "CountValue", "4 PLAYERS", 21, GoldBright, TextAnchor.MiddleCenter, 290f, 325f, 160f, 30f, FontStyle.Bold, true);
+            _newGameHintText = UIFactory.Label(_newGameModal, "CountHint", "YOU VS 3 OPPONENTS", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 292f, 460f, 16f, FontStyle.Bold);
+
+            Image modalRule = UIFactory.Img(_newGameModal, "Rule", UISprites.Rounded(1), UISprites.Hex(0xE6B95E, 0.22f));
+            modalRule.rectTransform.At(290f, 266f, 460f, 1.5f);
+
+            UIFactory.Label(_newGameModal, "ModeCaption", "MAIN PLAYER", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 242f, 460f, 16f, FontStyle.Bold);
+            _heroHumanButton = UIFactory.Button(_newGameModal, "MainPlayerHuman", 185f, 200f, 190f, 42f, 16,
+                UISprites.Hex(0xE2B257), UISprites.Hex(0x241708), "HUMAN", 15, OnMainPlayerHumanClicked, out _heroHumanLabel, stepStroke);
+            _heroBotButton = UIFactory.Button(_newGameModal, "MainPlayerBot", 395f, 200f, 190f, 42f, 16,
+                stepBg, stepText, "AI BOT", 15, OnMainPlayerBotClicked, out _heroBotLabel, stepStroke);
+            _newGameModeHintText = UIFactory.Label(_newGameModal, "ModeHint", "YOU CONTROL THE BOTTOM SEAT", 10, UISprites.Hex(0xC9A461), TextAnchor.MiddleCenter, 290f, 164f, 460f, 16f, FontStyle.Bold);
 
             Text confirmBody = UIFactory.Label(_newGameModal, "Body",
                 "This resets every stack and returns to Hand 1.\nYour current game will be lost.", 13, UISprites.Hex(0xE0D5C0),
-                TextAnchor.MiddleCenter, 290f, 148f, 460f, 44f);
+                TextAnchor.MiddleCenter, 290f, 122f, 460f, 42f);
             confirmBody.horizontalOverflow = HorizontalWrapMode.Wrap;
             confirmBody.lineSpacing = 1.12f;
 
